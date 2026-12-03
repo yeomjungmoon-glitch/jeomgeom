@@ -35,7 +35,8 @@
     padding: calc(10px + env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--line); }
   .titlebar { display: flex; align-items: center; gap: 8px; }
   .titlebar h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: -.2px; }
-  .clock { font-size: 17px; font-weight: 700; color: var(--sub); font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+  .titlebar { position: relative; }
+  .clock { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; font-size: 17px; font-weight: 700; color: var(--sub); font-variant-numeric: tabular-nums; letter-spacing: .3px; }
   .iconbtn { border: 0; background: var(--chip); border-radius: 10px; width: 38px; height: 38px;
     display: grid; place-items: center; cursor: pointer; }
   .iconbtn svg { width: 20px; height: 20px; }
@@ -51,15 +52,21 @@
   .search .clear { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; border: 0;
     background: transparent; color: var(--faint); font-size: 20px; cursor: pointer; display: none; }
 
-  .recent { display: none; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-  .recent.show { display: flex; }
-  .recent .lbl { font-size: 12px; color: var(--faint); margin-right: 2px; }
-  .recent .rk { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--card);
-    border-radius: 999px; padding: 0 2px 0 0; }
+  /* 최근 검색: 검색창 바로 아래로 펼쳐지는 목록 (네이버·크롬 검색창처럼) */
+  .recent { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(16,24,40,.16); overflow: hidden; }
+  .recent.show { display: block; }
+  .recent .rk { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
   .recent .rk button { border: 0; background: transparent; cursor: pointer; }
-  .recent .rk .rq { font-size: 13px; color: var(--text); padding: 5px 4px 5px 12px; }
-  .recent .rk .x { font-size: 16px; color: var(--faint); padding: 2px 8px; }
-  .recent .clr { border: 0; background: transparent; font-size: 12px; color: var(--faint); text-decoration: underline; cursor: pointer; padding: 4px; }
+  .recent .rk .rq { flex: 1; display: flex; align-items: center; gap: 10px; text-align: left;
+    font-size: 15px; color: var(--text); padding: 11px 4px 11px 14px; min-width: 0; }
+  .recent .rk .rq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent .rk .rq svg { width: 16px; height: 16px; flex: none; color: var(--faint); }
+  .recent .rk .x { font-size: 18px; color: var(--faint); padding: 8px 14px; }
+  .recent .foot { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; background: var(--bg); }
+  .recent .foot span { font-size: 12px; color: var(--faint); }
+  .recent .clr { border: 0; background: transparent; font-size: 12.5px; color: var(--sub); cursor: pointer; padding: 6px; }
 
   .tabs { display: flex; gap: 4px; margin-top: 10px; background: var(--chip); padding: 3px; border-radius: 11px; }
   .tabs button { flex: 1; border: 0; background: transparent; padding: 7px 0; border-radius: 9px;
@@ -100,8 +107,8 @@
   @media (prefers-color-scheme: dark) {
     .org.core { color: #ff8a80; } .org.fosod { color: #b9a0ff; }
   }
-  .org.logo { background: #fff; border-color: var(--line); padding: 2px 6px; line-height: 0; }
-  .org.logo img { height: 17px; width: auto; display: block; }
+  .org.logo { background: #fff; border-color: var(--line); padding: 1px 4px; line-height: 0; border-radius: 5px; }
+  .org.logo img { height: 12px; width: auto; display: block; }
   .tag { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 7px; font-weight: 600; }
   .dot::before { content: "·"; margin-right: 6px; color: var(--faint); }
 
@@ -157,8 +164,8 @@
     <svg class="mag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" type="search" placeholder="지점명, 코드, IP, 전화, 장비 검색" autocomplete="off">
     <button class="clear" id="clear" aria-label="지우기">×</button>
+    <div class="recent" id="recent"></div>
   </div>
-  <div class="recent" id="recent"></div>
   <div class="tabs" id="tabs">
     <button data-tab="month" class="on">이번 달 점검</button>
     <button data-tab="all">전체</button>
@@ -500,10 +507,11 @@ function showRecent() {
   var on = document.activeElement === $('q') && !$('q').value && a.length > 0 && !document.body.classList.contains('locked');
   el.classList.toggle('show', on);
   if (!on) { el.innerHTML = ''; return; }
-  el.innerHTML = '<span class="lbl">최근 검색</span>' + a.map(function (q) {
-    return '<span class="rk"><button class="rq" data-rq="' + esc(q) + '">' + esc(q) + '</button>' +
-      '<button class="x" data-rx="' + esc(q) + '" aria-label="' + esc(q) + ' 지우기">×</button></span>';
-  }).join('') + '<button class="clr" data-rclear="1">전체 삭제</button>';
+  var clockIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  el.innerHTML = a.map(function (q) {
+    return '<div class="rk"><button class="rq" data-rq="' + esc(q) + '">' + clockIcon + '<span>' + esc(q) + '</span></button>' +
+      '<button class="x" data-rx="' + esc(q) + '" aria-label="' + esc(q) + ' 지우기">×</button></div>';
+  }).join('') + '<div class="foot"><span>최근 검색어</span><button class="clr" data-rclear="1">전체 삭제</button></div>';
 }
 $('q').addEventListener('focus', showRecent);
 $('q').addEventListener('blur', function () { setTimeout(showRecent, 0); });
