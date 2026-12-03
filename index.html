@@ -100,6 +100,8 @@
   @media (prefers-color-scheme: dark) {
     .org.core { color: #ff8a80; } .org.fosod { color: #b9a0ff; }
   }
+  .org.logo { background: #fff; border-color: var(--line); padding: 2px 6px; line-height: 0; }
+  .org.logo img { height: 17px; width: auto; display: block; }
   .tag { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 7px; font-weight: 600; }
   .dot::before { content: "·"; margin-right: 6px; color: var(--faint); }
 
@@ -296,7 +298,10 @@ function visitText(s, m) {
 }
 function orgBadge(s) {
   var o = ORG_SHORT[s.org];
-  return o ? '<span class="org ' + o[1] + '">' + esc(o[0]) + '</span>' : '';
+  if (!o) return '';
+  // 로고 그림이 안 열리면 글자 표시로 바뀜
+  return '<span class="org logo ' + o[1] + '"><img src="logo-' + o[1] + '.png" alt="' + esc(s.org) + '"' +
+    ' onerror="this.parentNode.className=\'org ' + o[1] + '\';this.parentNode.textContent=\'' + o[0] + '\'"></span>';
 }
 function groupName(s) { return GROUP_LABEL[s.group] || s.bank; }
 function camShort(s) { return s.camRaw ? '카메라 ' + (/^\d+$/.test(s.camRaw) ? s.camRaw + '대' : s.camRaw) : ''; }

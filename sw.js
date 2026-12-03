@@ -1,7 +1,8 @@
 // 점검 리스트 앱 - 화면 파일을 폰에 저장해서 인터넷이 없어도 열리게 한다.
 // 화면을 고친 뒤에는 CACHE 이름의 숫자를 올리면 폰에 새 화면이 받아진다.
-const CACHE = 'jeomgeom-v3';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CACHE = 'jeomgeom-v4';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
+  './logo-core.png', './logo-cts.png', './logo-fosod.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
