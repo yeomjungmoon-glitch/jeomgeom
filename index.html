@@ -51,6 +51,16 @@
   .search .clear { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; border: 0;
     background: transparent; color: var(--faint); font-size: 20px; cursor: pointer; display: none; }
 
+  .recent { display: none; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  .recent.show { display: flex; }
+  .recent .lbl { font-size: 12px; color: var(--faint); margin-right: 2px; }
+  .recent .rk { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--card);
+    border-radius: 999px; padding: 0 2px 0 0; }
+  .recent .rk button { border: 0; background: transparent; cursor: pointer; }
+  .recent .rk .rq { font-size: 13px; color: var(--text); padding: 5px 4px 5px 12px; }
+  .recent .rk .x { font-size: 16px; color: var(--faint); padding: 2px 8px; }
+  .recent .clr { border: 0; background: transparent; font-size: 12px; color: var(--faint); text-decoration: underline; cursor: pointer; padding: 4px; }
+
   .tabs { display: flex; gap: 4px; margin-top: 10px; background: var(--chip); padding: 3px; border-radius: 11px; }
   .tabs button { flex: 1; border: 0; background: transparent; padding: 7px 0; border-radius: 9px;
     font-weight: 600; font-size: 14px; color: var(--sub); cursor: pointer; }
@@ -82,7 +92,14 @@
   .pill { flex: none; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
   .pill.ok { background: var(--ok-soft); color: var(--ok); }
   .pill.todo { background: var(--todo-soft); color: var(--todo); }
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; font-size: 12.5px; color: var(--sub); }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; font-size: 12.5px; color: var(--sub); }
+  .org { margin-left: auto; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 700; border: 1px solid; white-space: nowrap; }
+  .org.core { color: #d42a1f; border-color: rgba(212,42,31,.35); background: rgba(212,42,31,.08); }
+  .org.cts { color: var(--text); border-color: var(--line); background: var(--chip); }
+  .org.fosod { color: #6a3fd1; border-color: rgba(106,63,209,.35); background: rgba(106,63,209,.08); }
+  @media (prefers-color-scheme: dark) {
+    .org.core { color: #ff8a80; } .org.fosod { color: #b9a0ff; }
+  }
   .tag { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 7px; font-weight: 600; }
   .dot::before { content: "·"; margin-right: 6px; color: var(--faint); }
 
@@ -139,6 +156,7 @@
     <input id="q" type="search" placeholder="지점명, 코드, IP, 전화, 장비 검색" autocomplete="off">
     <button class="clear" id="clear" aria-label="지우기">×</button>
   </div>
+  <div class="recent" id="recent"></div>
   <div class="tabs" id="tabs">
     <button data-tab="month" class="on">이번 달 점검</button>
     <button data-tab="all">전체</button>
@@ -160,6 +178,8 @@ var GROUPS = [
 var GROUP_LABEL = { 'kb-branch': '국민 영업점', 'kb-corner': '국민 점외', 'shinhan': '신한은행' };
 var CACHE_KEY = 'jeomgeom-data-v1';
 var PIN_KEY = 'jeomgeom-pin';
+var RECENT_KEY = 'jeomgeom-recent';
+var ORG_SHORT = { '아이티센코어': ['코어', 'core'], '아이티센씨티에스': ['씨티에스', 'cts'], '포소드': ['포소드', 'fosod'] };
 // 데이터는 구글 Apps Script(비밀번호 확인 후)에서 받아온다. 이 화면 파일에는 은행 자료가 없다.
 var API_URL = 'https://script.google.com/macros/s/AKfycbwjpOYvW9_XCiyhra5nyhkTX5E9sRXKjaNDiZrw3dgUgwQtWfspVLITyv_arMCghgKmfA/exec';
 
@@ -243,7 +263,7 @@ function setData(json, fromCache) {
   var d = JSON.parse(json);
   d.sites.forEach(function (s) {
     s._hay = norm([s.name, s.parent, s.bank, s.groupName, s.code, s.phone, s.ip, s.poe, s.model, s.vendor,
-      s.note, (s.memo || []).join(' '), s.cam, s.camRaw, s.location, s.address, s.id_, GROUP_LABEL[s.group]].join(' '));
+      s.note, (s.memo || []).join(' '), s.cam, s.camRaw, s.location, s.address, s.id_, GROUP_LABEL[s.group], s.org, (ORG_SHORT[s.org] || [])[0]].join(' '));
   });
   state.data = d;
   restamp(fromCache ? ' · 확인 중…' : '');
@@ -269,8 +289,14 @@ function inMonth(s, m) { return !!(s.months && s.months.indexOf(m) >= 0); }
 function visitText(s, m) {
   var v = s.visits && s.visits[m];
   if (v) return /^\d{1,2}$/.test(v) ? m + '/' + v + ' 방문' : v;
-  if (s.done && s.doneMonth === m) return '완료';
+  // 원본 칸이 노란색이면 이번 달 완료 (색은 지금 달 상태만 나타냄)
+  if (s.fill === 'yellow' && m === new Date().getMonth() + 1) return '완료';
+  if (s.fill === undefined && s.done && s.doneMonth === m) return '완료'; // 예전 저장 데이터용
   return '';
+}
+function orgBadge(s) {
+  var o = ORG_SHORT[s.org];
+  return o ? '<span class="org ' + o[1] + '">' + esc(o[0]) + '</span>' : '';
 }
 function groupName(s) { return GROUP_LABEL[s.group] || s.bank; }
 function camShort(s) { return s.camRaw ? '카메라 ' + (/^\d+$/.test(s.camRaw) ? s.camRaw + '대' : s.camRaw) : ''; }
@@ -326,6 +352,7 @@ function card(s) {
   var meta = ['<span class="tag">' + esc(groupName(s)) + '</span>', '<span>' + esc(cycleLabel(s.months)) + '</span>'];
   if (camShort(s)) meta.push('<span class="dot">' + esc(camShort(s)) + '</span>');
   if (s.parent && s.code) meta.push('<span class="dot">' + esc(s.code) + '</span>');
+  meta.push(orgBadge(s));
   var open = !!state.open[s.id];
   return '<div class="card">' +
     '<button class="head" data-open="' + s.id + '">' +
@@ -359,7 +386,7 @@ var DETAIL_ORDER = {
   'shinhan': ['code', 'cam', 'location', 'cycle']
 };
 var DEFAULT_ORDER = ['id', 'pw', 'access', 'ip', 'phone', 'cam', 'poe', 'model', 'vendor', 'location', 'address',
-  'parent', 'code', 'cycle', 'visits', 'rec', 'prevVisit', 'note', 'memo', 'done'];
+  'parent', 'code', 'cycle', 'visits', 'rec', 'prevVisit', 'note', 'memo', 'org', 'done'];
 
 function detail(s) {
   var f = {
@@ -382,7 +409,8 @@ function detail(s) {
     prevVisit: kv('전월 방문일', s.prevVisit),
     note: kv('비고', s.note, { copy: 1 }),
     memo: kv('메모', (s.memo || []).join('\n')),
-    done: s.done && s.doneMonth ? kv('완료 표시', s.doneMonth + '월 점검 완료 (M열)') : ''
+    org: kv('소속', s.org),
+    done: s.fill ? kv('원본 칸 색', s.fill === 'yellow' ? '노란색 · 이번 달 완료' : '초록색 · 이번 달 점검 대상 아님') : ''
   };
   var first = DETAIL_ORDER[s.group] || [];
   var order = first.concat(DEFAULT_ORDER.filter(function (k) { return first.indexOf(k) < 0; }));
@@ -424,10 +452,19 @@ function toast(msg) {
 
 // ---------- 이벤트 ----------
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-copy],[data-open],[data-tab],[data-g],[data-mv]');
+  var t = e.target.closest('[data-copy],[data-open],[data-tab],[data-g],[data-mv],[data-rq],[data-rx],[data-rclear]');
   if (!t) return;
+  if (t.dataset.rq != null) {
+    $('q').value = t.dataset.rq; state.q = t.dataset.rq; recentAdd(state.q);
+    $('q').blur(); render(); showRecent(); return;
+  }
+  if (t.dataset.rx != null) { recentDel(t.dataset.rx); showRecent(); return; }
+  if (t.dataset.rclear != null) { storeDel(RECENT_KEY); showRecent(); return; }
   if (t.dataset.copy != null) { copyText(t.dataset.copy); return; }
-  if (t.dataset.open) { state.open[t.dataset.open] = !state.open[t.dataset.open]; render(); return; }
+  if (t.dataset.open) {
+    if (state.q) recentAdd(state.q);
+    state.open[t.dataset.open] = !state.open[t.dataset.open]; render(); return;
+  }
   if (t.dataset.tab) { state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.g != null) { state.group = t.dataset.g; render(); return; }
   if (t.dataset.mv) { state.month = ((state.month - 1 + Number(t.dataset.mv) + 12) % 12) + 1; render(); }
@@ -437,9 +474,38 @@ document.addEventListener('change', function (e) {
 });
 var qTimer;
 $('q').addEventListener('input', function (e) {
+  showRecent();
   clearTimeout(qTimer);
   qTimer = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 120);
 });
+
+// ---------- 최근 검색 ----------
+function recentGet() { try { return JSON.parse(storeGet(RECENT_KEY) || '[]'); } catch (e) { return []; } }
+function recentAdd(q) {
+  q = String(q || '').trim();
+  if (!q) return;
+  var a = recentGet().filter(function (x) { return x !== q; });
+  a.unshift(q);
+  storeSet(RECENT_KEY, JSON.stringify(a.slice(0, 10)));
+}
+function recentDel(q) { storeSet(RECENT_KEY, JSON.stringify(recentGet().filter(function (x) { return x !== q; }))); }
+// 검색창을 눌렀고 아직 아무것도 안 쳤을 때만 보여줌
+function showRecent() {
+  var el = $('recent'), a = recentGet();
+  var on = document.activeElement === $('q') && !$('q').value && a.length > 0 && !document.body.classList.contains('locked');
+  el.classList.toggle('show', on);
+  if (!on) { el.innerHTML = ''; return; }
+  el.innerHTML = '<span class="lbl">최근 검색</span>' + a.map(function (q) {
+    return '<span class="rk"><button class="rq" data-rq="' + esc(q) + '">' + esc(q) + '</button>' +
+      '<button class="x" data-rx="' + esc(q) + '" aria-label="' + esc(q) + ' 지우기">×</button></span>';
+  }).join('') + '<button class="clr" data-rclear="1">전체 삭제</button>';
+}
+$('q').addEventListener('focus', showRecent);
+$('q').addEventListener('blur', function () { setTimeout(showRecent, 0); });
+$('q').addEventListener('change', function (e) { recentAdd(e.target.value); });
+$('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { recentAdd(e.target.value); e.target.blur(); } });
+// 최근 검색을 눌러도 검색창 포커스가 빠지지 않게
+$('recent').addEventListener('mousedown', function (e) { e.preventDefault(); });
 $('clear').addEventListener('click', function () { $('q').value = ''; state.q = ''; render(); $('q').focus(); });
 $('refresh').addEventListener('click', function () { load(); });
 
