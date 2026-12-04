@@ -107,8 +107,15 @@
   @media (prefers-color-scheme: dark) {
     .org.core { color: #ff8a80; } .org.fosod { color: #b9a0ff; }
   }
+  .card > .head { display: flex; gap: 8px; align-items: stretch; }
+  .head .lcol { flex: 1; min-width: 0; }
+  .head .rcol { flex: none; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; }
+  .rcol .org { margin-left: 0; }
   .org.logo { background: #fff; border-color: var(--line); padding: 1px 4px; line-height: 0; border-radius: 5px; }
-  .org.logo img { height: 12px; width: auto; display: block; }
+  .org.logo img { height: 30px; display: block; }
+  .org.logo.core img { width: 95px; }
+  .org.logo.cts img { width: 100px; }
+  .org.logo.fosod img { width: 84px; }
   .tag { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 7px; font-weight: 600; }
   .dot::before { content: "·"; margin-right: 6px; color: var(--faint); }
 
@@ -311,7 +318,11 @@ function orgBadge(s) {
     ' onerror="this.parentNode.className=\'org ' + o[1] + '\';this.parentNode.textContent=\'' + o[0] + '\'"></span>';
 }
 function groupName(s) { return GROUP_LABEL[s.group] || s.bank; }
-function camShort(s) { return s.camRaw ? '카메라 ' + (/^\d+$/.test(s.camRaw) ? s.camRaw + '대' : s.camRaw) : ''; }
+// 카드 아랫줄 카메라 수량 ('카메라' 글자 없이). 국민 점외는 비고(I열)의 '3대' 같은 글에서 찾음
+function camShort(s) {
+  if (s.group === 'kb-corner') { var m = /(\d{1,2})\s*대/.exec(s.note || ''); return m ? m[1] + '대' : ''; }
+  return s.camRaw ? (/^\d+$/.test(s.camRaw) ? s.camRaw + '대' : s.camRaw) : '';
+}
 
 function matches(s) {
   if (state.group && s.group !== state.group) return false;
@@ -360,16 +371,18 @@ function card(s) {
     var vt = visitText(s, m);
     pill = vt ? '<span class="pill ok">' + esc(vt) + '</span>' : '<span class="pill todo">' + m + '월 미방문</span>';
   }
-  var sub = s.parent ? s.parent + ' 관리' : (s.code ? '코드 ' + s.code : '');
-  var meta = ['<span class="tag">' + esc(groupName(s)) + '</span>', '<span>' + esc(cycleLabel(s.months)) + '</span>'];
+  // 국민 점외는 '노은 관리 · 5382'처럼 관리점 코드를 윗줄에
+  var sub = s.parent ? s.parent + ' 관리' + (s.code ? ' · ' + s.code : '') : (s.code ? '코드 ' + s.code : '');
+  // 아랫줄: 구분 · 점검 달('분기'·'격월' 글자 없이) · 카메라 수량
+  var meta = ['<span class="tag">' + esc(groupName(s)) + '</span>', '<span>' + esc(cycleLabel(s.months).replace(/^(분기|격월) /, '')) + '</span>'];
   if (camShort(s)) meta.push('<span class="dot">' + esc(camShort(s)) + '</span>');
-  if (s.parent && s.code) meta.push('<span class="dot">' + esc(s.code) + '</span>');
-  meta.push(orgBadge(s));
   var open = !!state.open[s.id];
+  // 왼쪽: 이름·아랫줄 / 오른쪽: 방문 표시 + 소속 로고 (카드 높이를 같이 씀)
   return '<div class="card">' +
     '<button class="head" data-open="' + s.id + '">' +
-      '<div class="row1"><div class="name">' + esc(s.name) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' + pill + '</div>' +
-      '<div class="meta">' + meta.join('') + '</div>' +
+      '<div class="lcol"><div class="name">' + esc(s.name) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
+        '<div class="meta">' + meta.join('') + '</div></div>' +
+      '<div class="rcol">' + (pill || '<span></span>') + orgBadge(s) + '</div>' +
     '</button>' + (open ? detail(s) : '') + '</div>';
 }
 
